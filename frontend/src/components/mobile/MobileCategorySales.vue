@@ -1,7 +1,8 @@
 <template>
   <div class="m-category-sales" :aria-busy="loading">
     <div v-if="category || mode === 'product'" class="m-sales-breadcrumb"><button class="m-text-button" @click="reset"><MobileIcon name="back" :size="18" />{{ t('All categories') }}</button><strong>{{ category || t('Product sales') }}</strong></div>
-    <p class="m-notice">{{ t('Submitted POS sales, net of returns, for products you can access. Amounts exclude taxes.') }}</p>
+    <p class="m-notice">{{ t('Live POS and ERP sales, net of returns, for products you can access. Amounts exclude taxes.') }}</p>
+    <p v-for="message in result?.messages || []" :key="message" class="m-notice" role="status">{{ message }}</p>
     <p v-if="error" class="m-error" role="alert">{{ error }}</p>
     <p v-if="result?.partial" class="m-error" role="alert">{{ t('Partial results. Narrow the date range or category to see complete totals.') }}</p>
     <div v-if="loading" class="m-loading" role="status">{{ t('Loading sales…') }}</div>

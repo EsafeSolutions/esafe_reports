@@ -21,12 +21,17 @@ try {
   await page.getByRole('button', { name: /Tea 100g/ }).waitFor()
   await page.evaluate(() => document.fonts.ready)
   assert.equal(await page.locator('.m-product-row').count(), 20)
+  await page.getByRole('button', { name: /Tea 100g.*Valuation rate LKR 780/ }).waitFor()
+  await page.getByRole('button', { name: /Basmati rice 1kg.*Valuation rate LKR 400–420/ }).waitFor()
+  await page.getByRole('button', { name: /Milk powder 400g.*Valuation rate LKR 0/ }).waitFor()
   await page.getByRole('searchbox').fill('123456789')
   await page.waitForFunction(() => document.querySelectorAll('.m-product-row').length === 1)
   assert.match(await page.locator('.m-product-row').innerText(), /Tea 100g/)
   await page.getByRole('button', { name: /Tea 100g/ }).click()
   await page.getByRole('dialog').getByText('Main Warehouse', { exact: true }).waitFor()
   assert.match(await page.getByRole('dialog').innerText(), /Reserved 2/)
+  assert.match(await page.getByRole('dialog').innerText(), /Valuation rate.*LKR 780/s)
+  await page.screenshot({ path: path.join(output, 'valuation-detail.png') })
   await page.getByRole('button', { name: 'Close', exact: true }).click()
   await page.getByRole('searchbox').fill('')
   await page.getByRole('searchbox').blur()
@@ -48,6 +53,8 @@ try {
   const csv = await readFile(await download.path(), 'utf8')
   assert.equal(csv.startsWith('\ufeff\ufeff'), false)
   assert.match(csv, /Tea 100g/)
+  assert.match(csv, /Valuation minimum/)
+  assert.match(csv, /"LKR","780","780","Nos"/)
   await page.getByLabel('Category', { exact: true }).selectOption('Groceries')
   await page.waitForFunction(() => !document.querySelector('.m-product-list')?.textContent.includes('Tea 100g'))
   await page.getByLabel('Category', { exact: true }).selectOption('')
@@ -68,13 +75,21 @@ try {
   await page.getByRole('button', { name: 'All stock', exact: true }).click()
   await page.getByLabel('Warehouse', { exact: true }).selectOption('Showroom')
   await page.waitForFunction(() => [...document.querySelectorAll('.m-product-row')].every(row => row.textContent.includes('0 Nos')))
+  await page.getByRole('button', { name: /Tea 100g.*Valuation rate LKR 820/ }).waitFor()
   await page.getByLabel('Warehouse', { exact: true }).selectOption('')
   await page.getByRole('button', { name: /Tea 100g.*24 Nos/ }).waitFor()
+  fixture.valuationDenied = true
+  await page.getByRole('button', { name: 'Refresh products', exact: true }).click()
+  await page.getByRole('button', { name: /Tea 100g.*Valuation rate —.*24 Nos/ }).waitFor()
+  assert.equal(await page.locator('.m-product-valuation').filter({ hasText: 'LKR' }).count(), 0)
+  fixture.valuationDenied = false
+  await page.getByRole('button', { name: 'Refresh products', exact: true }).click()
+  await page.getByRole('button', { name: /Tea 100g.*Valuation rate LKR 780/ }).waitFor()
   await page.mouse.move(0, 0)
   await page.screenshot({ path: path.join(output, 'inventory.png') })
 
   await page.getByRole('button', { name: 'Sales', exact: true }).click()
-  await page.getByRole('heading', { name: 'Category sales', exact: true }).waitFor()
+  await page.getByRole('heading', { name: 'Sales', exact: true, level: 1 }).waitFor()
   await page.locator('.m-category-summary').getByText('LKR 284,650', { exact: true }).waitFor()
   await page.mouse.move(0, 0)
   await page.screenshot({ path: path.join(output, 'sales.png') })
@@ -98,12 +113,13 @@ try {
   assert.equal(share.filename, 'esafe-sales.csv')
   assert.match(share.content, /Groceries/)
 
-  for (const viewport of [{ width: 320, height: 740 }, { width: 390, height: 844 }, { width: 1440, height: 1000 }]) {
+  for (const viewport of [{ width: 320, height: 740 }, { width: 390, height: 844 }, { width: 510, height: 908 }, { width: 1440, height: 1000 }]) {
     await page.setViewportSize(viewport)
     for (const tab of ['Products', 'Inventory', 'Sales', 'Settings']) {
       await page.getByRole('button', { name: tab, exact: true }).click()
       await page.locator('.m-loading').waitFor({ state: 'hidden' })
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `${tab} overflows ${viewport.width}`)
+      if (viewport.width === 510 && tab === 'Products') await page.screenshot({ path: path.join(output, 'products-reference-size.png') })
     }
   }
   await page.setViewportSize({ width: 390, height: 844 })

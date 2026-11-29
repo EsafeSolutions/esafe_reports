@@ -83,7 +83,7 @@ class ReportEngineChildFieldTests(unittest.TestCase):
         f.utils = SimpleNamespace(cint=lambda value: int(value or 0))
         f.session = SimpleNamespace(user="viewer@example.com")
         f.get_roles = lambda: ["Lumen Viewer"]
-        f.db = SimpleNamespace(get_single_value=lambda *args: "LKR")
+        f.db = SimpleNamespace(get_single_value=lambda *args: "LKR", exists=lambda kind, dt: dt == "POS Invoice")
         f.get_list = Mock(side_effect=lambda doctype, **kwargs: {
             "POS Invoice": [{"name": "VISIBLE"}, {"name": "RETURN"}],
             "Item": [{"name": "TEA", "item_name": "Tea", "item_group": "Beverages", "stock_uom": "Nos"}],
@@ -108,7 +108,7 @@ class ReportEngineChildFieldTests(unittest.TestCase):
             "lumen_reports.integrations": integrations,
         })
         modules.start(); self.addCleanup(modules.stop)
-        for name in ("report_engine", "query_engine", "mobile_catalog"):
+        for name in ("report_engine", "query_engine", "mobile_catalog", "mobile_sales"):
             spec = importlib.util.spec_from_file_location("lumen_reports." + name, root / "lumen_reports" / (name + ".py"))
             module = importlib.util.module_from_spec(spec)
             sys.modules[spec.name] = module

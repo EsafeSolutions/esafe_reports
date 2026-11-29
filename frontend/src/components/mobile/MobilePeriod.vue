@@ -1,5 +1,5 @@
 <template>
-	<div class="m-period" role="group" :aria-label="t('Sales period')">
+	<div class="m-period m-sales-period" role="group" :aria-label="t(label)">
 		<button v-for="item in periods" :key="item.key" type="button" :aria-pressed="modelValue === item.key" :class="{ selected: modelValue === item.key }" @click="pick(item.key)">{{ t(item.label) }}</button>
 	</div>
 	<button v-if="modelValue === 'custom'" class="m-custom-range" type="button" :aria-label="t('Edit custom date range')" @click="open"><MobileIcon name="calendar" :size="18"/><span>{{ formatMobileRange(customRange, lang) }}</span><MobileIcon name="down" :size="17" /></button>
@@ -22,9 +22,9 @@ import { presetRange } from '@/lib/dateRanges'
 import { validDateRange, formatMobileRange } from '@/lib/mobileDateRange'
 import { t, lang } from '@/lib/i18n'
 
-const props = defineProps({ modelValue: { type: String, default: 'today' }, customRange: { type: Array, default: () => [] } })
+const props = defineProps({ modelValue: { type: String, default: 'today' }, customRange: { type: Array, default: () => [] }, label: { type: String, default: 'Sales period' } })
 const emit = defineEmits(['update:modelValue', 'update:customRange'])
-const periods = [{ key: 'today', label: 'Today' }, { key: 'last_7_days', label: '7 days' }, { key: 'this_month', label: 'Month' }, { key: 'custom', label: 'Custom' }]
+const periods = [{ key: 'today', label: 'Today' }, { key: 'yesterday', label: 'Yesterday' }, { key: 'last_7_days', label: '7 days' }, { key: 'this_month', label: 'Month' }, { key: 'custom', label: 'Custom' }]
 const dialog = ref(null), draft = ref(['', '']), error = ref('')
 function pick(key) {
 	if (key === 'custom') open()

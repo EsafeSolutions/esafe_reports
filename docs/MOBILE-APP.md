@@ -4,6 +4,27 @@ The POS dashboard is installable from the website on Android and iPhone. It uses
 the existing Frappe sign-in, dashboard audience and invoice permissions. Its launch
 page is `/esafe-report/mobile`; `/lumen/mobile` also opens the interface.
 
+The main **Home** page is the Accounting dashboard. Choose a company and date
+range to see income, cost of goods sold, gross profit, other expenses, net profit
+or loss, and net margin. Cash/bank, receivables and payables are net ledger
+balances at the selected end date. **Total inventory value** is the current
+`Bin.stock_value` valuation for accessible items and company warehouses; changing
+the period does not turn it into a historical stock valuation. Export summary
+downloads the figures and their date basis as CSV.
+
+Accounting uses the company's base currency and default finance book (including
+entries with no finance book). Cancelled entries are excluded; profit and loss
+also excludes opening entries and Period Closing Vouchers. Unposted POS invoices
+appear only after their accounting entries are created. Figures follow the
+viewer's document, field and row permissions; unavailable sections show a dash,
+and oversized scopes are refused rather than presented as complete totals.
+Read access is needed for Company, Account and GL Entry; stock valuation also
+needs Warehouse, Item and Bin. Accounting does not require POS dashboard setup.
+
+Use **Sales overview** on Home for the previous sales screen, also available at
+`/esafe-report/mobile?tab=overview`. Products, Sales, Inventory and Settings remain
+in the bottom navigation.
+
 ## Use it
 
 1. Open `/esafe-report/mobile` on the POS site and sign in with your reporting user.
@@ -103,6 +124,10 @@ endpoints manage them. `notifications.on_invoice_submit` queues after commit;
 `send_due_summaries` runs every five minutes; `cleanup_logs` runs daily.
 
 ## Validation and design
+
+The Sales tab also includes live POS/ERP invoice totals, payment methods, shift
+sales and Yesterday as a main date filter. See [live sales update](LIVE-SALES-UPDATE.md)
+for calculation scope, permission behavior, deployment and verification.
 
 The production frontend builds with `cd frontend` then `npm run build`. Run
 `python -m unittest discover -s tests -v` and `npm test` for the standalone contract

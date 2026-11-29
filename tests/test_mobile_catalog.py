@@ -19,9 +19,10 @@ class CatalogTests(unittest.TestCase):
         f.has_permission = Mock(return_value=True)
         f.get_list = Mock(return_value=[])
         f.utils = SimpleNamespace(nowdate=lambda: "2026-11-27")
-        f.db = SimpleNamespace(get_single_value=Mock(return_value="LKR"))
+        f.db = SimpleNamespace(get_single_value=Mock(return_value="LKR"), exists=lambda kind, dt: dt == "POS Invoice")
+        f.get_meta = lambda dt: SimpleNamespace(get_field=lambda field: None)
         model = ModuleType("frappe.model")
-        self.allowed = {"name", "item_name", "item_group", "stock_uom", "is_stock_item", "item_code", "price_list_rate", "currency", "uom", "packing_unit", "valid_from", "valid_upto", "warehouse", "actual_qty", "reserved_qty", "ordered_qty", "projected_qty", "posting_date", "pos_profile", "docstatus", "base_net_amount", "stock_qty", "company", "default_currency"}
+        self.allowed = {"name", "item_name", "item_group", "stock_uom", "is_stock_item", "item_code", "price_list_rate", "currency", "uom", "packing_unit", "valid_from", "valid_upto", "warehouse", "actual_qty", "reserved_qty", "ordered_qty", "projected_qty", "posting_date", "pos_profile", "docstatus", "base_net_amount", "stock_qty", "company", "default_currency", "valuation_rate"}
         model.get_permitted_fields = Mock(side_effect=lambda *a, **kw: list(self.allowed))
         package = ModuleType("lumen_reports")
         package.query_engine = self.engine = SimpleNamespace(execute=Mock(return_value={"labels": ["Groceries"], "values": [25]}))
@@ -31,6 +32,11 @@ class CatalogTests(unittest.TestCase):
         patched.start(); self.addCleanup(patched.stop)
         spec = importlib.util.spec_from_file_location("catalog_under_test", Path(__file__).resolve().parents[1] / "lumen_reports/mobile_catalog.py")
         self.catalog = importlib.util.module_from_spec(spec); spec.loader.exec_module(self.catalog)
+        sys.modules["lumen_reports.mobile_catalog"] = self.catalog
+        sales_spec = importlib.util.spec_from_file_location("lumen_reports.mobile_sales", Path(__file__).resolve().parents[1] / "lumen_reports/mobile_sales.py")
+        sales = importlib.util.module_from_spec(sales_spec)
+        sys.modules[sales_spec.name] = sales
+        sales_spec.loader.exec_module(sales)
 
     def test_guest_and_non_reporting_user_never_read_catalogue(self):
         self.frappe.session.user = "Guest"
@@ -105,3 +111,64 @@ class CatalogTests(unittest.TestCase):
         self.frappe.get_list.side_effect = [[{"name": "A", "company": "LK"}, {"name": "B", "company": "US"}], [{"name": "LK", "default_currency": "LKR"}, {"name": "US", "default_currency": "USD"}]]
         with self.assertRaises(ValueError): self.catalog.get_sales("2026-11-01", "2026-11-27")
         self.engine.execute.assert_not_called()
+
+    def test_products_include_recorded_valuation_in_warehouse_company_currency(self):
+        self.frappe.get_list.side_effect = [
+            [{"name": "TEA", "item_name": "Tea", "item_group": "Groceries", "is_stock_item": 1, "stock_uom": "Nos"}],
+            [{"item_code": "TEA", "warehouse": "Visible", "actual_qty": 3, "valuation_rate": 780}],
+            [{"name": "Visible", "company": "OSAKA"}],
+            [{"name": "OSAKA", "default_currency": "LKR"}],
+        ]
+        item = self.catalog.get_products()["items"][0]
+        self.assertEqual(item["actual_qty"], 3)
+        self.assertEqual(item["valuation_rates"], [{"currency": "LKR", "minimum": 780, "maximum": 780}])
+        self.assertEqual(item["stock"][0]["valuation_currency"], "LKR")
+
+    def test_denied_cost_field_preserves_stock_without_returning_cost(self):
+        self.allowed.remove("valuation_rate")
+        self.frappe.get_list.side_effect = [
+            [{"item_code": "TEA", "warehouse": "Visible", "actual_qty": 3, "valuation_rate": 999}],
+            [{"name": "Visible", "company": "OSAKA"}],
+        ]
+        stock, _ = self.catalog._stock(["TEA"], "")
+        self.assertNotIn("valuation_rate", self.frappe.get_list.call_args_list[0].kwargs["fields"])
+        self.assertNotIn("valuation_rate", stock["TEA"][0])
+        self.assertEqual(stock["TEA"][0]["actual_qty"], 3)
+        self.assertEqual(self.catalog._valuation_ranges(stock["TEA"]), [])
+
+    def test_valuation_ignores_inaccessible_warehouses_and_companies(self):
+        self.frappe.get_list.side_effect = [
+            [{"item_code": "TEA", "warehouse": "Visible", "actual_qty": 3, "valuation_rate": 10}, {"item_code": "TEA", "warehouse": "Hidden", "actual_qty": 2, "valuation_rate": 999}],
+            [{"name": "Visible", "company": "OSAKA"}],
+            [{"name": "OSAKA", "default_currency": "LKR"}],
+        ]
+        stock, _ = self.catalog._stock(["TEA"], "")
+        self.assertEqual(self.catalog._valuation_ranges(stock["TEA"]), [{"currency": "LKR", "minimum": 10, "maximum": 10}])
+        self.assertEqual(self.frappe.get_list.call_args_list[2].kwargs["filters"], {"name": ["in", ["OSAKA"]]})
+
+    def test_missing_company_cost_access_does_not_guess_currency_or_hide_stock(self):
+        self.frappe.has_permission.side_effect = lambda doctype, *_: doctype != "Company"
+        self.frappe.get_list.side_effect = [[{"item_code": "TEA", "warehouse": "Visible", "actual_qty": 3, "valuation_rate": 25}], [{"name": "Visible", "company": "OSAKA"}]]
+        stock, _ = self.catalog._stock(["TEA"], "")
+        self.assertEqual(stock["TEA"][0]["actual_qty"], 3)
+        self.assertIsNone(stock["TEA"][0]["valuation_currency"])
+        self.assertEqual(self.catalog._valuation_ranges(stock["TEA"]), [])
+        self.frappe.db.get_single_value.assert_not_called()
+
+    def test_valuation_preserves_zero_and_keeps_currency_ranges_separate(self):
+        ranges = self.catalog._valuation_ranges([
+            {"valuation_currency": "LKR", "valuation_rate": 0},
+            {"valuation_currency": "LKR", "valuation_rate": 25},
+            {"valuation_currency": "USD", "valuation_rate": 3},
+        ])
+        self.assertEqual(ranges, [{"currency": "LKR", "minimum": 0, "maximum": 25}, {"currency": "USD", "minimum": 3, "maximum": 3}])
+        for value in (None, "invalid", float("nan"), float("inf")):
+            with self.subTest(value=value):
+                self.assertEqual(self.catalog._valuation_ranges([{"valuation_currency": "LKR", "valuation_rate": value}]), [])
+
+    def test_truncated_stock_does_not_present_an_incomplete_valuation_as_complete(self):
+        self.frappe.get_list.return_value = [{"name": "TEA", "item_name": "Tea", "item_group": "Groceries", "is_stock_item": 1, "stock_uom": "Nos"}]
+        with patch.object(self.catalog, "_stock", return_value=({"TEA": [{"actual_qty": 3, "valuation_rate": 10, "valuation_currency": "LKR"}]}, True)):
+            result = self.catalog.get_products()
+        self.assertTrue(result["partial"])
+        self.assertEqual(result["items"][0]["valuation_rates"], [])

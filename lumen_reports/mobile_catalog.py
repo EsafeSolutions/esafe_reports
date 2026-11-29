@@ -2,6 +2,7 @@
 
 import datetime
 from collections import defaultdict
+from math import isfinite
 
 import frappe
 from frappe import _
@@ -101,6 +102,12 @@ def _stock(codes, warehouse):
 	fields = ["item_code", "warehouse", "actual_qty", "reserved_qty", "ordered_qty", "projected_qty"]
 	_read("Bin", fields)
 	_read("Warehouse", ["name"])
+	# Cost access is optional: denying it must not hide otherwise readable stock.
+	try:
+		_read("Bin", ["valuation_rate"])
+		fields.append("valuation_rate")
+	except frappe.PermissionError:
+		pass
 	filters = {"item_code": ["in", codes]}
 	if warehouse:
 		if not frappe.get_list("Warehouse", fields=["name"], filters={"name": warehouse}, limit_page_length=1):
@@ -108,12 +115,49 @@ def _stock(codes, warehouse):
 		filters["warehouse"] = warehouse
 	rows = frappe.get_list("Bin", fields=fields, filters=filters, order_by="item_code asc, warehouse asc", limit_page_length=1001)
 	warehouses = list({r["warehouse"] for r in rows})
-	visible = {r["name"] for r in frappe.get_list("Warehouse", fields=["name"], filters={"name": ["in", warehouses]}, limit_page_length=1001)} if warehouses else set()
+	warehouse_fields = ["name"]
+	if "valuation_rate" in fields:
+		try:
+			_read("Warehouse", ["company"])
+			warehouse_fields.append("company")
+		except frappe.PermissionError:
+			pass
+	visible = {r["name"]: r.get("company") if "company" in warehouse_fields else None for r in frappe.get_list("Warehouse", fields=warehouse_fields, filters={"name": ["in", warehouses]}, limit_page_length=1001)} if warehouses else {}
+	companies = sorted({company for company in visible.values() if company})
+	currencies = {}
+	if companies:
+		try:
+			_read("Company", ["name", "default_currency"])
+			currencies = {r["name"]: r["default_currency"] for r in frappe.get_list("Company", fields=["name", "default_currency"], filters={"name": ["in", companies]}, limit_page_length=1001)}
+		except frappe.PermissionError:
+			pass
 	stock = defaultdict(list)
 	for row in rows[:1000]:
 		if row["warehouse"] in visible:
+			if "valuation_rate" not in fields:
+				row.pop("valuation_rate", None)
+			row["valuation_currency"] = currencies.get(visible[row["warehouse"]])
 			stock[row["item_code"]].append(row)
 	return stock, len(rows) > 1000
+
+
+def _valuation_ranges(bins):
+	"""Recorded per-stock-unit rates, without averaging warehouses or currencies."""
+	if not bins:
+		return []
+	rates = defaultdict(list)
+	for row in bins:
+		currency, value = row.get("valuation_currency"), row.get("valuation_rate")
+		if not currency or value is None:
+			return []
+		try:
+			rate = float(value)
+		except (TypeError, ValueError, OverflowError):
+			return []
+		if not isfinite(rate):
+			return []
+		rates[currency].append(rate)
+	return [{"currency": currency, "minimum": min(values), "maximum": max(values)} for currency, values in sorted(rates.items())]
 
 
 @frappe.whitelist(methods=["GET"])
@@ -155,6 +199,7 @@ def get_products(search="", category="", price_list="", warehouse="", start=0, i
 		item["prices"] = prices.get(item["name"], [])
 		item["stock"] = stock.get(item["name"], [])
 		item["actual_qty"] = sum(float(r["actual_qty"] or 0) for r in item["stock"]) if item["is_stock_item"] and "stock" not in errors and not partial else None
+		item["valuation_rates"] = _valuation_ranges(item["stock"]) if item["is_stock_item"] and not partial else []
 	return {"items": items, "start": offset, "limit": PAGE_SIZE, "has_more": more, "errors": errors, "partial": partial, "warehouse": warehouse, "price_list": price_list}
 
 
@@ -165,36 +210,26 @@ def get_sales(from_date, to_date, pos_profile="", category="", group_by="categor
 	pos_profile, category = _text(pos_profile), _text(category)
 	if group_by not in ("category", "product"):
 		frappe.throw(_("Choose category or product sales."))
-	status = lumenpos.get_status()
-	if not (status["can_view"] and status["can_read_source"] and not status["reason"]):
-		frappe.throw(_("You do not have permission to view POS sales."), frappe.PermissionError)
-	_read("POS Invoice", ["name", "posting_date", "pos_profile", "docstatus", "company"])
-	_read("POS Invoice Item", ["item_code", "base_net_amount", "stock_qty"], parent="POS Invoice")
+	from lumen_reports.mobile_sales import invoice_scope
+
+	scopes, currency, partial, messages = invoice_scope(from_date, to_date, pos_profile)
 	_read("Item", ["name", "item_name", "item_group", "stock_uom"])
-	filters = [["docstatus", "=", 1], ["posting_date", "between", [from_date, to_date]]]
-	if pos_profile:
-		filters.append(["pos_profile", "=", pos_profile])
-	# Build explicit permission-filtered scopes before the aggregation engine joins.
-	parents = frappe.get_list("POS Invoice", fields=["name", "company"], filters=filters, order_by="name asc", limit_page_length=MAX_SCOPE + 1)
-	currency = frappe.db.get_single_value("Global Defaults", "default_currency") or ""
-	companies = sorted({r["company"] for r in parents if r.get("company")})
-	if companies:
-		_read("Company", ["name", "default_currency"])
-		visible_companies = frappe.get_list("Company", fields=["name", "default_currency"], filters={"name": ["in", companies]}, limit_page_length=MAX_SCOPE + 1)
-		if {r["name"] for r in visible_companies} != set(companies):
-			frappe.throw(_("You need read access to the companies in this report."), frappe.PermissionError)
-		currencies = {r["default_currency"] for r in visible_companies}
-		if len(currencies) != 1:
-			frappe.throw(_("Select an outlet belonging to one company currency."))
-		currency = currencies.pop()
 	items = frappe.get_list("Item", fields=["name", "item_name", "item_group", "stock_uom"], filters={"item_group": category} if category else {}, order_by="name asc", limit_page_length=MAX_SCOPE + 1)
-	partial = len(parents) > MAX_SCOPE or len(items) > MAX_SCOPE
+	partial |= len(items) > MAX_SCOPE
 	rows = {}
-	if parents and items:
+	for doctype, parents in scopes.items():
+		lines = f"{doctype} Item"
+		try:
+			_read(lines, ["item_code", "base_net_amount", "stock_qty"], parent=doctype)
+		except frappe.PermissionError:
+			messages.append(_("{0} is unavailable with your current permissions.").format(lines))
+			continue
+		if not parents or not items:
+			continue
 		group = {"field": "item_group", "via": {"link_field": "item_code", "doctype": "Item"}} if group_by == "category" else {"field": "item_code"}
 		visible_codes = [r["name"] for r in items[:MAX_SCOPE]]
-		for start in range(0, min(len(parents), MAX_SCOPE), 1000):
-			query = {"doctype": "POS Invoice Item", "parent_doctype": "POS Invoice", "group_by": group, "filters": [["parent", "in", [r["name"] for r in parents[start:start + 1000]]], ["item_code", "in", visible_codes]]}
+		for start in range(0, len(parents), 1000):
+			query = {"doctype": lines, "parent_doctype": doctype, "group_by": group, "filters": [["parent", "in", [r["name"] for r in parents[start:start + 1000]]], ["parentfield", "=", "items"], ["item_code", "in", visible_codes]]}
 			for metric, field in (("amount", "base_net_amount"), ("quantity", "stock_qty")):
 				result = query_engine.execute({**query, "aggregate": {"function": "sum", "field": field}})
 				partial |= len(result["labels"]) >= 500
@@ -205,4 +240,4 @@ def get_sales(from_date, to_date, pos_profile="", category="", group_by="categor
 	for row in rows.values():
 		item = lookup.get(row["key"], {}) if group_by == "product" else {}
 		row.update({"label": item.get("item_name") or row["key"] or _("Uncategorized"), "uom": item.get("stock_uom", "")})
-	return {"rows": sorted(rows.values(), key=lambda r: (-r["amount"], r["key"])), "currency": currency, "partial": partial, "group_by": group_by, "net_sales": sum(r["amount"] for r in rows.values())}
+	return {"rows": sorted(rows.values(), key=lambda r: (-r["amount"], r["key"])), "currency": currency, "partial": partial, "group_by": group_by, "net_sales": sum(r["amount"] for r in rows.values()), "messages": messages}

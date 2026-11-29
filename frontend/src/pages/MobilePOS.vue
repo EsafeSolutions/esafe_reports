@@ -16,17 +16,18 @@
 		</header>
 		<div v-if="!online" class="m-offline" role="status">
 			<MobileIcon name="offline" :size="18" />{{
-				t("You're offline. Connect to refresh your sales.")
+				t("You're offline. Connect to refresh your data.")
 			}}
 		</div>
 		<main class="m-main">
+			<MobileAccounting v-if="tab === 'accounting'" :online="online" @navigate="pick" />
 			<section
 				v-if="['overview', 'reports', 'sales'].includes(tab)"
 				class="m-section"
 				:aria-busy="loading"
 			>
 				<div class="m-heading-line">
-					<h1>{{ t(tab === 'overview' ? 'Sales overview' : tab === 'sales' ? 'Category sales' : returnsView ? 'Returns' : 'Reports') }}</h1>
+					<h1>{{ t(tab === 'overview' ? 'Sales overview' : tab === 'sales' ? 'Sales' : returnsView ? 'Returns' : 'Reports') }}</h1>
 					<button
 						class="m-icon-button m-refresh"
 						:disabled="loading || refreshing || !online"
@@ -71,7 +72,11 @@
 					<MobilePeriod v-model="period" v-model:custom-range="customRange" />
 					<MobileOutlet v-if="hasOutletFilter" v-model="outlet" />
 					<p v-if="error" class="m-error" role="alert">{{ error }}</p>
-					<MobileCategorySales v-if="tab === 'sales'" :range="selectedRange" :outlet="outlet" :refresh-key="refreshKey" :online="online" />
+					<template v-if="tab === 'sales'">
+						<MobileSalesSummary :range="selectedRange" :outlet="outlet" :refresh-key="refreshKey" :online="online" />
+						<h2 class="m-live-section-title">{{ t('Category sales') }}</h2>
+						<MobileCategorySales :range="selectedRange" :outlet="outlet" :refresh-key="refreshKey" :online="online" />
+					</template>
 					<template v-else-if="tab === 'overview'">
 						<div class="m-sales-panel" :aria-busy="refreshing">
 							<div class="m-sales-primary">
@@ -204,6 +209,8 @@ import MobileNotifications from '@/components/mobile/MobileNotifications.vue'
 import MobileSettings from '@/components/mobile/MobileSettings.vue'
 import MobileCatalog from '@/components/mobile/MobileCatalog.vue'
 import MobileCategorySales from '@/components/mobile/MobileCategorySales.vue'
+import MobileSalesSummary from '@/components/mobile/MobileSalesSummary.vue'
+import MobileAccounting from '@/components/mobile/MobileAccounting.vue'
 import { mobileApi } from '@/lib/mobileApi'
 import { numericValue, pushWorker } from '@/lib/mobileApp'
 import { appIcon, brand } from '@/lib/brand'
@@ -224,14 +231,14 @@ const MobileReturns = defineAsyncComponent(() => import('@/components/mobile/Mob
 const route = useRoute(),
 	router = useRouter()
 const tabs = [
-	{ key: 'overview', label: 'Overview', icon: 'home' },
+	{ key: 'accounting', label: 'Home', icon: 'home' },
 	{ key: 'products', label: 'Products', icon: 'box' },
 	{ key: 'sales', label: 'Sales', icon: 'chart' },
 	{ key: 'inventory', label: 'Inventory', icon: 'inventory' },
 	{ key: 'settings', label: 'Settings', icon: 'settings' },
 ]
 const tab = computed(() =>
-	[...tabs.map(item => item.key), 'reports', 'alerts'].includes(route.query.tab) ? route.query.tab : 'overview',
+	[...tabs.map(item => item.key), 'overview', 'reports', 'alerts'].includes(route.query.tab) ? route.query.tab : 'accounting',
 )
 const returnsView = computed(() => tab.value === 'reports' && route.query.view === 'returns')
 const period = ref('today'),
@@ -301,8 +308,9 @@ let socket,
 	loadSequence = 0,
 	alive = true
 const subscribed = new Set()
+const salesDoctypes = new Set(['POS Invoice', 'Sales Invoice', 'POS Register Session', 'POS Opening Entry'])
 function pick(next) {
-	router.replace({ name: 'MobilePOS', query: next === 'overview' ? {} : { tab: next } })
+	router.replace({ name: 'MobilePOS', query: next === 'accounting' ? {} : { tab: next } })
 	window.scrollTo({ top: 0, behavior: 'instant' })
 }
 function pickReport(view) {
@@ -355,6 +363,12 @@ async function load() {
 }
 async function loadMetrics() {
 	if (!ready.value || !online.value) return
+	if (tab.value === 'sales') {
+		sequence++
+		refreshing.value = false
+		refreshKey.value++
+		return
+	}
 	const id = ++sequence
 	refreshing.value = true
 	const widgets = (dashboard.value.widgets || []).filter((widget) =>
@@ -407,6 +421,12 @@ async function setup() {
 }
 function subscribeRooms() {
 	if (!socket || !dashboard.value) return
+	for (const doctype of salesDoctypes) {
+		if (!subscribed.has(doctype)) {
+			socket.emit('doctype_subscribe', doctype)
+			subscribed.add(doctype)
+		}
+	}
 	for (const widget of dashboard.value.widgets || [])
 		for (const doctype of [widget.query?.doctype, widget.query?.parent_doctype].filter(
 			Boolean,
@@ -427,7 +447,7 @@ function onDisconnect() {
 	live.value = false
 }
 function onInvalidate(message) {
-	if (!message?.dashboards?.includes(dashboard.value?.slug)) return
+	if (!salesDoctypes.has(message?.doctype) && !message?.dashboards?.includes(dashboard.value?.slug)) return
 	clearTimeout(debounce)
 	debounce = setTimeout(loadMetrics, 800)
 }
@@ -459,7 +479,7 @@ onMounted(() => {
 			today.value = ymd(new Date())
 			loadMetrics()
 		}
-	}, 45000)
+	}, 15000)
 })
 onBeforeUnmount(() => {
 	alive = false

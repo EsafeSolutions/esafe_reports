@@ -12,6 +12,9 @@ import frappe
 
 REGISTRY_CACHE_KEY = "lumen_reports:doctype_registry"
 EVENT_NAME = "lumen_reports:invalidate"
+# Mobile sales reads invoices directly, even if an older saved dashboard has
+# only POS widgets. Publish these changes independently of widget registration.
+MOBILE_SALES_DOCTYPES = {"POS Invoice", "Sales Invoice", "POS Register Session", "POS Opening Entry"}
 
 IGNORED_DOCTYPES = {
 	"Version",
@@ -68,8 +71,8 @@ def notify_doc_change(doc, method=None, *args, **kwargs):
 		return
 
 	registry = get_registry()
-	slugs = registry.get(doc.doctype)
-	if not slugs:
+	slugs = registry.get(doc.doctype, [])
+	if not slugs and doc.doctype not in MOBILE_SALES_DOCTYPES:
 		return
 
 	# drop cached widget results for this doctype — same invalidation path

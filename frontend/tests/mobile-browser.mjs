@@ -21,7 +21,7 @@ try {
   const page = await context.newPage()
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
-  await page.goto(origin + '/esafe-report/mobile')
+  await page.goto(origin + '/esafe-report/mobile?tab=overview')
   await page.getByText('LKR 284,650', { exact: true }).waitFor()
   await page.evaluate(() => document.fonts.ready)
   const returnsBox = await page.locator('.m-returns').boundingBox()
@@ -102,7 +102,7 @@ try {
   const desktop = await browser.newPage({
     viewport: { width: 1440, height: 1000 },
   })
-  await desktop.goto(origin + '/esafe-report/mobile')
+  await desktop.goto(origin + '/esafe-report/mobile?tab=overview')
   await desktop.getByText('LKR 284,650', { exact: true }).waitFor()
   await desktop.screenshot({
     path: path.join(output, 'desktop.png'),
@@ -152,7 +152,7 @@ try {
   await context.setOffline(false)
   await page.getByRole('link', { name: 'Try again' }).click()
   await page
-    .getByRole('heading', { name: 'Sales overview', exact: true })
+    .getByRole('heading', { name: 'Accounting dashboard', exact: true })
     .waitFor()
   const cacheUrls = await page.evaluate(async () => {
     const keys = await caches.keys()
@@ -237,7 +237,7 @@ try {
   assert.equal(fixture.preferences, null)
 
   fixture.connected = false
-  await desktop.goto(origin + '/esafe-report/mobile')
+  await desktop.goto(origin + '/esafe-report/mobile?tab=overview')
   await desktop.getByRole('button', { name: 'Set up sales dashboard' }).click()
   await desktop.getByText('LKR 284,650', { exact: true }).waitFor()
   fixture.denied = true

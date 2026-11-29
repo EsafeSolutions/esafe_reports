@@ -29,7 +29,7 @@ def package(name, paths):
 
 package("Esafe-BLABS-Mobile-Source.zip", ["native", "scripts/prepare-android.ps1", "scripts/build-android.ps1", "license.txt", "TRADEMARKS.md"])
 package("Esafe-BLABS-Server-Update.zip", ["lumen_reports", "frontend/src", "frontend/tests", "frontend/package.json", "frontend/yarn.lock", "frontend/index.html", "frontend/vite.config.js", "frontend/postcss.config.js", "frontend/tailwind.config.js", "tests", "docs", "native", "scripts", "package.json", "pyproject.toml", "README.md", "license.txt", "TRADEMARKS.md"])
-package("Esafe-BLABS-Sales-Hotfix.zip", ["lumen_reports/report_engine.py", "tests/test_report_engine_child_fields.py", "tests/requirements.txt", "docs/SALES-PARENT-HOTFIX.md", "license.txt"])
+package("Esafe-BLABS-Sales-Hotfix.zip", ["lumen_reports/report_engine.py", "lumen_reports/mobile_catalog.py", "lumen_reports/mobile_sales.py", "tests/test_report_engine_child_fields.py", "tests/requirements.txt", "docs/SALES-PARENT-HOTFIX.md", "license.txt"])
 
 guide = """ESAFE BLABS — Osaka mobile app
 
@@ -49,6 +49,10 @@ Esafe-BLABS-Server-Update.zip: the complete reports-app release source and built
 Esafe-BLABS-Mobile-Source.zip: native source and build scripts (optional native iOS source included).
 Esafe-BLABS-Sales-Hotfix.zip: server fix for 'Field parent not found on POS Invoice Item'.
 See esafe_reports/docs/SALES-PARENT-HOTFIX.md inside the hotfix ZIP. No APK reinstall is needed.
+
+LIVE SALES: use the complete Server-Update ZIP for Yesterday, POS + ERP invoice
+sales before shift close, Cash/Card/Bank/Other, payment methods and shift totals.
+See esafe_reports/docs/LIVE-SALES-UPDATE.md. The smaller hotfix has no new interface.
 
 Deployment and permissions: esafe_reports/native/README.md inside either ZIP.
 No site backup, credentials, private signing keys or real business data are included.

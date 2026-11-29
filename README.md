@@ -16,6 +16,8 @@ dashboard. Then use **POS → Insights → Sales dashboard**. See
 [ESAFE POS setup](docs/ESAFE-POS-SETUP.md) for installation and permissions.
 
 For the installable Android/iPhone experience, open `/esafe-report/mobile`.
+Its main Accounting dashboard shows profit and loss, current inventory value,
+cash and bank balances, receivables and payables, with company/date filters and CSV export.
 It includes date/outlet filters, reports, sale/return push alerts and daily summaries.
 See [Mobile app setup](docs/MOBILE-APP.md) for deployment and device installation.
 

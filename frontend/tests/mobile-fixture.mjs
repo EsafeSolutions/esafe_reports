@@ -13,6 +13,11 @@ export const fixture = {
   preferences: null,
   requests: [],
   catalogPartial: false,
+  valuationDenied: false,
+  accountingMode: 'ready',
+  liveSalesAmount: 284650,
+  paymentsDenied: false,
+  shiftStatus: 'Open',
 }
 const products = [
   ['TEA100', 'Tea 100g', 'Beverages', 1250, 24],
@@ -20,11 +25,12 @@ const products = [
   ['COCOIL1L', 'Coconut oil 1L', 'Groceries', 1800, 56],
   ['MILK400', 'Milk powder 400g', 'Dairy', 950, 0],
   ...Array.from({ length: 21 }, (_, i) => [`ITEM${i + 1}`, `Product ${i + 1}`, 'Groceries', 100 + i, i + 1]),
-].map(([name, item_name, item_group, rate, qty]) => ({
+].map(([name, item_name, item_group, rate, qty], index) => ({
   name, item_name, item_group, stock_uom: 'Nos', is_stock_item: 1,
   actual_qty: qty,
   prices: [{ item_code: name, price_list_rate: rate, currency: 'LKR', uom: 'Nos', min_qty: 0 }],
   stock: [{ warehouse: 'Main Warehouse', actual_qty: qty, reserved_qty: 2, ordered_qty: 10, projected_qty: qty + 8 }],
+  valuation_rates: index === 4 ? [] : [{ currency: 'LKR', minimum: [780, 400, 1100, 0][index] ?? 60, maximum: index === 1 ? 420 : ([780, 400, 1100, 0][index] ?? 60) }],
 }))
 const status = {
   contract: 3,
@@ -161,7 +167,7 @@ export function startFixtureServer(port = 0) {
         }
         if (
           fixture.denied &&
-          /get_dashboard|run_widget|get_context|mobile_catalog/.test(method)
+          /get_dashboard|run_widget|get_context|mobile_catalog|mobile_accounting/.test(method)
         ) {
           res.writeHead(403)
           res.end('{}')
@@ -183,6 +189,16 @@ export function startFixtureServer(port = 0) {
             currency: 'LKR',
             user: 'Administrator',
           }
+        else if (method === 'lumen_reports.mobile_accounting.get_companies') message = fixture.accountingMode === 'empty' ? [] : [{ name: 'Esafe', default_currency: 'LKR' }, { name: 'Esafe US', default_currency: 'USD' }]
+        else if (method === 'lumen_reports.mobile_accounting.get_summary') {
+          const loss = fixture.accountingMode === 'loss'
+          message = {
+            company: data.company, currency: data.company === 'Esafe US' ? 'USD' : 'LKR', from_date: data.from_date, to_date: data.to_date, inventory_as_of: '2026-11-29',
+            profit_loss: fixture.accountingMode === 'restricted' ? null : { revenue: 284650, cost_of_goods_sold: 170790, gross_profit: 113860, expenses: loss ? 130000 : 28465, net_profit: loss ? -16140 : 85395, net_margin: loss ? -5.67 : 30 },
+            balances: { cash_and_bank: 425000, receivables: 128500, payables: 94250 }, inventory: { value: 1248500 },
+            errors: fixture.accountingMode === 'restricted' ? { profit_loss: 'Unavailable with your current permissions.' } : {},
+          }
+        }
         else if (method === 'lumen_reports.mobile_catalog.get_options') message = {
           categories: ['Beverages', 'Groceries', 'Dairy'].map(name => ({ name })),
           warehouses: [{ name: 'Main Warehouse' }, { name: 'Showroom' }],
@@ -192,7 +208,23 @@ export function startFixtureServer(port = 0) {
           const term = (data.search || '').toLowerCase()
           const matches = products.filter(item => (!data.category || item.item_group === data.category) && (!term || `${item.name} ${item.item_name}`.toLowerCase().includes(term) || (term === '123456789' && item.name === 'TEA100')))
           const start = Number(data.start || 0)
-          message = { items: matches.slice(start, start + 20).map(item => ({ ...item, prices: data.price_list ? item.prices.map(p => ({ ...p, price_list_rate: p.price_list_rate * (data.price_list === 'Wholesale' ? .8 : 1) })) : [], actual_qty: data.warehouse === 'Showroom' ? 0 : item.actual_qty })), start, limit: 20, has_more: start + 20 < matches.length, partial: false, errors: {} }
+          message = { items: matches.slice(start, start + 20).map(item => {
+            const valuations = fixture.valuationDenied ? [] : data.warehouse === 'Showroom' ? [{ currency: 'LKR', minimum: 820, maximum: 820 }] : item.valuation_rates
+            return { ...item, prices: data.price_list ? item.prices.map(p => ({ ...p, price_list_rate: p.price_list_rate * (data.price_list === 'Wholesale' ? .8 : 1) })) : [], actual_qty: data.warehouse === 'Showroom' ? 0 : item.actual_qty, valuation_rates: valuations, stock: item.stock.map(bin => ({ ...bin, warehouse: data.warehouse || bin.warehouse, ...(valuations.length ? { valuation_currency: valuations[0].currency, valuation_rate: valuations[0].minimum } : {}) })) }
+          }), start, limit: 20, has_more: start + 20 < matches.length, partial: false, errors: {} }
+        }
+        else if (method === 'lumen_reports.mobile_sales.get_summary') {
+          const factor = data.pos_profile ? .5 : 1
+          const total = fixture.liveSalesAmount * factor
+          message = {
+            currency: 'LKR', partial: fixture.catalogPartial, messages: fixture.paymentsDenied ? ['Payment totals are unavailable with your current permissions.'] : [],
+            net_sales: total, total_sales: total * 1.1, invoices: 126, returns: 5400 * factor, return_count: 3, average_basket: (total + 5400 * factor) / 126,
+            sources: [{ doctype: 'POS Invoice', net_sales: total * .8, invoices: 100 }, { doctype: 'Sales Invoice', net_sales: total * .2, invoices: 29 }],
+            payments_available: !fixture.paymentsDenied,
+            payment_totals: fixture.paymentsDenied ? { cash: null, card: null, bank: null, other: null } : { cash: 142325 * factor, card: 99627.5 * factor, bank: 28465 * factor, other: 14232.5 * factor },
+            payments: fixture.paymentsDenied ? [] : [{ mode: 'Cash', bucket: 'cash', amount: 142325 * factor }, { mode: 'Visa Card', bucket: 'card', amount: 99627.5 * factor }, { mode: 'Bank transfer', bucket: 'bank', amount: 28465 * factor }, { mode: 'Mobile wallet', bucket: 'other', amount: 14232.5 * factor }],
+            shifts: [{ key: 'POS Register Session:REG-0012', name: 'REG-0012', status: fixture.shiftStatus, net_sales: total * .6, invoices: 78, returns: 1000 }, { key: 'POS Register Session:REG-0011', name: 'REG-0011', status: 'Closed', net_sales: total * .4, invoices: 51, returns: 4400 }],
+          }
         }
         else if (method === 'lumen_reports.mobile_catalog.get_sales') {
           const categories = [['Groceries', 142325], ['Beverages', 56930], ['Household', 42700], ['Personal care', 42695]]

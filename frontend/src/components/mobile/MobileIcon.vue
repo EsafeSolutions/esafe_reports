@@ -21,6 +21,10 @@ defineProps({
 	size: { type: [Number, String], default: 24 },
 })
 const paths = {
+	accounting: ['M5 2h14v20H5Z', 'M8 6h8M8 10h2M14 10h2M8 14h2M14 14h2M8 18h2M14 18h2'],
+	bank: ['m2 8 10-6 10 6H2ZM4 21h16M6 11v7M12 11v7M18 11v7'],
+	incoming: ['M4 4h16v16H4Z', 'M8 8l8 8M16 9v7H9'],
+	outgoing: ['M4 4h16v16H4Z', 'm8 16 8-8M9 8h7v7'],
 	home: ['m3 10 9-7 9 7v11h-6v-7H9v7H3Z'],
 	box: ['m12 2 9 5v10l-9 5-9-5V7Z', 'm3 7 9 5 9-5M12 12v10M7.5 4.5l9 5'],
 	inventory: ['M8 2h8v7H8ZM2 15h8v7H2ZM14 15h8v7h-8ZM12 9v3M6 15v-3h12v3'],

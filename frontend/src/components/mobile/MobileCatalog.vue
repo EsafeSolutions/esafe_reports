@@ -25,7 +25,7 @@
       <div v-if="!visibleItems.length" class="m-catalog-empty"><MobileIcon name="box" :size="40" /><h2>{{ t('No products found') }}</h2><p>{{ t('Try a different search, category or stock filter.') }}</p></div>
       <div v-else class="m-product-list">
         <button v-for="item in visibleItems" :key="item.name" class="m-product-row" @click="openDetail(item)">
-          <span class="m-product-copy"><small v-if="!inventory">{{ item.item_group }} · {{ item.name }}</small><strong>{{ item.item_name }}</strong><small v-if="inventory">{{ item.name }} · {{ warehouse || t('All permitted warehouses') }}</small></span>
+          <span class="m-product-copy"><small v-if="!inventory">{{ item.item_group }} · {{ item.name }}</small><strong>{{ item.item_name }}</strong><small v-if="inventory">{{ item.name }} · {{ warehouse || t('All permitted warehouses') }}</small><span class="m-product-valuation"><span>{{ t('Valuation rate') }}</span><strong dir="auto">{{ valuationLabel(item.valuation_rates) }}</strong><small v-if="item.valuation_rates?.length">{{ t('per {0}', item.stock_uom) }}</small></span></span>
           <span class="m-product-values">
             <strong v-if="!inventory" dir="auto">{{ displayPrice(item) }}</strong>
             <small v-if="!inventory && priceFor(item)">{{ t('per {0}', priceFor(item).uom || item.stock_uom) }}</small>
@@ -46,7 +46,8 @@
         <h3>{{ t('Current stock') }}</h3><p class="m-detail-total">{{ number(selected.actual_qty) }} {{ selected.stock_uom }}</p>
         <p v-if="!selected.is_stock_item" class="m-notice">{{ t('Non-stock item') }}</p>
         <p v-if="result?.errors.stock" class="m-error">{{ result.errors.stock }}</p>
-        <div v-for="bin in selected.stock" :key="bin.warehouse" class="m-detail-stock"><strong>{{ bin.warehouse }}</strong><span>{{ number(bin.actual_qty) }} {{ selected.stock_uom }}</span><small>{{ t('Reserved') }} {{ number(bin.reserved_qty) }} · {{ t('Ordered') }} {{ number(bin.ordered_qty) }} · {{ t('Projected') }} {{ number(bin.projected_qty) }}</small></div>
+        <div class="m-detail-valuation"><h3>{{ t('Valuation rate') }}</h3><strong dir="auto">{{ valuationLabel(selected.valuation_rates) }}</strong><span v-if="selected.valuation_rates?.length"> {{ t('per {0}', selected.stock_uom) }}</span><p class="m-notice">{{ t('Recorded warehouse rates per stock unit. Different rates are shown as a range.') }}</p><p v-if="!selected.valuation_rates?.length" class="m-notice">{{ t('Valuation is unavailable or you do not have cost access.') }}</p></div>
+        <div v-for="bin in selected.stock" :key="bin.warehouse" class="m-detail-stock"><strong>{{ bin.warehouse }}</strong><span>{{ number(bin.actual_qty) }} {{ selected.stock_uom }}</span><small class="m-warehouse-valuation">{{ t('Valuation rate') }}: <strong dir="auto">{{ bin.valuation_currency && bin.valuation_rate != null ? bin.valuation_currency + ' ' + number(bin.valuation_rate, 6) : '—' }}</strong> {{ t('per {0}', selected.stock_uom) }}</small><small>{{ t('Reserved') }} {{ number(bin.reserved_qty) }} · {{ t('Ordered') }} {{ number(bin.ordered_qty) }} · {{ t('Projected') }} {{ number(bin.projected_qty) }}</small></div>
         <h3>{{ t('Selling prices') }}</h3><p v-if="!priceList" class="m-notice">{{ t('Select a price list in Products to see selling prices.') }}</p><p v-else-if="!selected.prices.length" class="m-notice">{{ t('No current price in this price list') }}</p>
         <div v-for="(price, index) in selected.prices" :key="index" class="m-detail-stock"><strong>{{ price.currency }} {{ number(price.price_list_rate) }}</strong><span>{{ price.uom || selected.stock_uom }}</span><small>{{ t('Packing unit') }} {{ number(price.packing_unit || 1) }}</small></div>
       </template>
@@ -57,7 +58,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import MobileIcon from './MobileIcon.vue'
 import { mobileApi } from '@/lib/mobileApi'
-import { exportMobileCsv, number, priceFor, stockStatus } from '@/lib/mobileCatalog'
+import { exportMobileCsv, number, priceFor, productExportRows, stockStatus, valuationLabel } from '@/lib/mobileCatalog'
 import { t } from '@/lib/i18n'
 
 const props = defineProps({ inventory: Boolean, online: { type: Boolean, default: true }, refreshKey: Number })
@@ -81,7 +82,7 @@ async function load() {
 function page(direction) { start.value = Math.max(0, start.value + direction * 20); load(); window.scrollTo({ top: 0, behavior: 'instant' }) }
 function openDetail(item) { selected.value = item; detailDialog.value.showModal() }
 async function exportRows() {
-  try { await exportMobileCsv('esafe-products.csv', [['Code', 'Product', 'Category', 'Price', 'Currency', 'Selling UOM', 'Visible actual stock', 'Stock UOM'], ...visibleItems.value.map(item => { const p = priceFor(item); return [item.name, item.item_name, item.item_group, p?.price_list_rate, p?.currency, p?.uom || item.stock_uom, item.actual_qty, item.stock_uom] })]) }
+  try { await exportMobileCsv('esafe-products.csv', productExportRows(visibleItems.value)) }
   catch { error.value = t('Could not export. Please try again.') }
 }
 watch([search, category, priceList, warehouse], () => {
