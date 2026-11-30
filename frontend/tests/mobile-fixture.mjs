@@ -18,6 +18,9 @@ export const fixture = {
   liveSalesAmount: 284650,
   paymentsDenied: false,
   shiftStatus: 'Open',
+  aiConfigured: true,
+  aiStatusFailure: false,
+  aiMode: 'ready',
 }
 const products = [
   ['TEA100', 'Tea 100g', 'Beverages', 1250, 24],
@@ -174,7 +177,25 @@ export function startFixtureServer(port = 0) {
           return
         }
         let message = {}
-        if (method === 'lumen_reports.mobile.get_context')
+        if (method === 'lumen_reports.ai.get_ai_status') {
+          if (fixture.aiStatusFailure) {
+            res.writeHead(503)
+            res.end(JSON.stringify({ _server_messages: JSON.stringify([JSON.stringify({ message: 'Could not load AI settings.' })]) }))
+            return
+          }
+          message = { configured: fixture.aiConfigured, source: fixture.aiConfigured ? 'site' : null, model: 'fixture-model', personal_configured: false, site_configured: fixture.aiConfigured, is_admin: false }
+        }
+        else if (method === 'lumen_reports.insights.discuss') {
+          if (fixture.aiMode === 'denied' || fixture.aiMode === 'quota') {
+            res.writeHead(fixture.aiMode === 'denied' ? 403 : 429)
+            res.end(JSON.stringify({ _server_messages: JSON.stringify([JSON.stringify({ message: fixture.aiMode === 'denied' ? 'You need reporting access to use Insights chat.' : 'AI quota reached. Try again later.' })]) }))
+            return
+          }
+          message = fixture.aiMode === 'malformed' ? {} : fixture.aiMode === 'clarify'
+            ? { text: 'Which item code and price list should I check?', evidence: [] }
+            : { text: 'Today’s submitted POS net sales are LKR 284,650, after returns and before tax.', evidence: [{ query: { doctype: 'POS Invoice', aggregate: { function: 'sum', field: 'base_net_total' }, filters: [['docstatus', '=', 1], ['posting_date', '=', '2026-11-30']] }, value: 284650 }, { query: { doctype: 'Bin', aggregate: { function: 'sum', field: 'actual_qty' }, group_by: { field: 'warehouse' }, filters: [] }, rows: [{ label: 'Main Warehouse', value: 24 }], partial: true }] }
+        }
+        else if (method === 'lumen_reports.mobile.get_context')
           message = {
             connection: {
               ...status,

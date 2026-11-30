@@ -21,6 +21,7 @@ defineProps({
 	size: { type: [Number, String], default: 24 },
 })
 const paths = {
+	chat: ['M21 11a8 8 0 0 1-8 8H8l-5 3V11a9 9 0 0 1 18 0Z', 'M8 10h8M8 14h5'],
 	accounting: ['M5 2h14v20H5Z', 'M8 6h8M8 10h2M14 10h2M8 14h2M14 14h2M8 18h2M14 18h2'],
 	bank: ['m2 8 10-6 10 6H2ZM4 21h16M6 11v7M12 11v7M18 11v7'],
 	incoming: ['M4 4h16v16H4Z', 'M8 8l8 8M16 9v7H9'],

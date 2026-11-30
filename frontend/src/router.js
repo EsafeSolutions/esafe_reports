@@ -7,7 +7,7 @@ const routes = [
   {
     path: '/mobile',
     name: 'MobilePOS',
-    component: () => import('@/pages/MobilePOS.vue'),
+    component: () => import('@/pages/MobileAppEntry.vue'),
     meta: { mobile: true, autoReload: true },
   },
   {

@@ -22,17 +22,30 @@ Read access is needed for Company, Account and GL Entry; stock valuation also
 needs Warehouse, Item and Bin. Accounting does not require POS dashboard setup.
 
 Use **Sales overview** on Home for the previous sales screen, also available at
-`/esafe-report/mobile?tab=overview`. Products, Sales, Inventory and Settings remain
+`/esafe-report/mobile?tab=overview`. Products, Sales, Inventory, Ask AI and Settings are
 in the bottom navigation.
+
+**Ask AI** opens a read-only conversation using the existing personal or shared
+Gemini key. Seven sample questions cover today's POS sales, monthly comparisons,
+stock by warehouse or item, price ranges, valuation-rate ranges, and inventory
+value. Tap a sample to prepare an editable question, then **Send**. Follow-up
+questions retain the current conversation when switching mobile tabs; **New chat**
+clears it. Chats are kept only in memory, not local storage. Answers use the existing
+permission-checked aggregate service and show expandable **Data used** evidence.
+Missing AI setup shows a link to the existing AI settings screen and the sample
+questions. See [mobile Ask AI](MOBILE-ASK-AI.md) for validation and deployment.
 
 ## Use it
 
 1. Open `/esafe-report/mobile` on the POS site and sign in with your reporting user.
    A signed-out launch returns to this page after the normal Frappe login.
-2. If setup is offered, a reporting builder/manager creates the sales dashboard.
-3. Open **Settings → Install app**. On Android, accept the installation prompt or
-   use the browser menu. On iPhone, use **Safari → Share → Add to Home Screen** and
-   open the installed app from its icon.
+2. On iPhone, the mobile page shows the installation guide until opened as an app.
+   Use **Safari → Share → Add to Home Screen**, turn **Open as Web App** on if
+   shown, tap **Add**, then open **Esafe BLABS** from the Home Screen. On Android,
+   use **Settings → Install app** or the browser menu.
+3. If setup is offered after launch, a reporting builder/manager creates the sales
+   dashboard. See [iPhone app mode](IPHONE-APP-MODE.md) for installation and release
+   behavior; iOS requires the user's own Add to Home Screen confirmation.
 4. Open **Alerts → Enable notifications** and allow the device's notification
    prompt. Both new-sale/return alerts and the daily summary start enabled. Change
    the switches or summary time as needed. Use **Send test notification** to check

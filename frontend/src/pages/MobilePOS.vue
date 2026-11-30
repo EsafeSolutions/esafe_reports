@@ -178,6 +178,7 @@
 				</template>
 			</section>
 			<MobileCatalog v-if="tab === 'products' || tab === 'inventory'" :key="tab" :inventory="tab === 'inventory'" :online="online" :refresh-key="refreshKey" />
+			<KeepAlive><MobileAskAI v-if="tab === 'ai'" :online="online" /></KeepAlive>
 			<MobileNotifications
 				v-show="tab === 'alerts'"
 				:ready="ready"
@@ -227,6 +228,7 @@ const ChartWidget = defineAsyncComponent(() => import('@/components/widgets/Char
 const NumberCard = defineAsyncComponent(() => import('@/components/widgets/NumberCard.vue'))
 const TableWidget = defineAsyncComponent(() => import('@/components/widgets/TableWidget.vue'))
 const MobileReturns = defineAsyncComponent(() => import('@/components/mobile/MobileReturns.vue'))
+const MobileAskAI = defineAsyncComponent(() => import('@/components/mobile/MobileAskAI.vue'))
 
 const route = useRoute(),
 	router = useRouter()
@@ -235,6 +237,7 @@ const tabs = [
 	{ key: 'products', label: 'Products', icon: 'box' },
 	{ key: 'sales', label: 'Sales', icon: 'chart' },
 	{ key: 'inventory', label: 'Inventory', icon: 'inventory' },
+	{ key: 'ai', label: 'Ask AI', icon: 'chat' },
 	{ key: 'settings', label: 'Settings', icon: 'settings' },
 ]
 const tab = computed(() =>

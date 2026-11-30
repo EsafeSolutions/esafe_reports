@@ -50,7 +50,8 @@
 					<ol>
 						<li>{{ t('Open this page in Safari.') }}</li>
 						<li>{{ t('Tap Share, then Add to Home Screen.') }}</li>
-						<li>{{ t('Tap Add, then open the app from your Home Screen.') }}</li>
+						<li>{{ t('Turn on Open as Web App if shown, then tap Add.') }}</li>
+						<li>{{ t('Then open Esafe BLABS from your Home Screen.') }}</li>
 					</ol>
 					<p>
 						{{

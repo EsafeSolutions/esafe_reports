@@ -2,10 +2,10 @@
      SPDX-License-Identifier: LicenseRef-Lumen-Proprietary
      Proprietary and confidential. See license.txt. "Lumen Reports" is a trademark of Lumen Solutions. -->
 <template>
-  <section class="panel insights" :aria-label="t('Insights chat')">
+  <section class="panel insights" :class="{ 'mobile-insights': mobile }" :aria-label="t('Insights chat')">
     <header class="chat-header">
       <div>
-        <h2>{{ t('Insights chat') }}</h2>
+        <h2>{{ t(mobile ? 'Ask a question' : 'Insights chat') }}</h2>
         <p>{{ t('Gemini analyzes aggregate results you have permission to see.') }}</p>
       </div>
       <button class="lbtn sm" type="button" :disabled="pending || !messages.length" @click="reset">
@@ -15,10 +15,10 @@
 
     <div ref="thread" class="thread" role="log" :aria-label="t('Conversation')">
       <div v-if="!messages.length" class="chat-welcome">
-        <h3>{{ t('What would you like to understand?') }}</h3>
-        <p>{{ t('Ask about a metric, compare periods, or follow up on what changed.') }}</p>
+        <h3>{{ t(mobile ? 'Sample questions' : 'What would you like to understand?') }}</h3>
+        <p>{{ t(mobile ? 'Tap a sample to edit it, then Send.' : 'Ask about a metric, compare periods, or follow up on what changed.') }}</p>
         <div class="examples">
-          <button v-for="example in examples" :key="example" class="chip" type="button" @click="send(t(example))">
+          <button v-for="example in examples" :key="example" class="chip" type="button" :disabled="pending || !online" @click="mobile ? prepare(t(example)) : send(t(example))">
             {{ t(example) }}
           </button>
         </div>
@@ -68,12 +68,12 @@
             dir="auto"
             rows="2"
             maxlength="2000"
-            :disabled="pending"
+            :disabled="pending || !online"
             :placeholder="t('Ask a business question…')"
             @keydown.enter.exact="submitOnEnter"
           ></textarea>
         </div>
-        <button class="lbtn primary" type="submit" :disabled="pending || !draft.trim()">{{ t('Send') }}</button>
+        <button class="lbtn primary" type="submit" :disabled="pending || !online || !draft.trim()">{{ t('Send') }}</button>
       </div>
     </form>
   </section>
@@ -84,12 +84,17 @@ import { nextTick, ref } from 'vue'
 import { call } from 'frappe-ui'
 import { serverMessage } from '@/lib/brand'
 import { t } from '@/lib/i18n'
+import { mobileApi } from '@/lib/mobileApi'
 
-const examples = [
-  'Compare POS sales this month and last month',
-  'Show sales by month this year',
-  'What is the total on overdue sales invoices?',
-]
+const props = defineProps({
+  mobile: Boolean,
+  online: { type: Boolean, default: true },
+  examples: { type: Array, default: () => [
+    'Compare POS sales this month and last month',
+    'Show sales by month this year',
+    'What is the total on overdue sales invoices?',
+  ] },
+})
 const messages = ref([])
 const draft = ref('')
 const pending = ref(false)
@@ -104,7 +109,7 @@ async function scrollToLatest() {
 
 async function send(text = draft.value) {
   const prompt = text.trim()
-  if (!prompt || pending.value) return
+  if (!prompt || pending.value || !props.online) return
   const history = messages.value.slice(-10).map(({ role, text }) => ({ role, text }))
   messages.value.push({ role: 'user', text: prompt })
   draft.value = ''
@@ -112,7 +117,11 @@ async function send(text = draft.value) {
   pending.value = true
   scrollToLatest()
   try {
-    const result = await call('lumen_reports.insights.discuss', { prompt, history })
+    const result = props.mobile
+      ? await mobileApi('lumen_reports.insights.discuss', { prompt, history }, 'POST')
+      : await call('lumen_reports.insights.discuss', { prompt, history })
+    if (!result || typeof result.text !== 'string' || !result.text.trim())
+      throw new Error(t('Could not send your question. Try again.'))
     messages.value.push({ role: 'assistant', text: result.text, evidence: result.evidence })
   } catch (failure) {
     messages.value.pop()
@@ -121,8 +130,17 @@ async function send(text = draft.value) {
   } finally {
     pending.value = false
     await scrollToLatest()
-    input.value?.focus({ preventScroll: true })
+    if (!props.mobile) input.value?.focus({ preventScroll: true })
   }
+}
+
+async function prepare(text) {
+  if (pending.value || !props.online) return
+  draft.value = text
+  error.value = ''
+  await nextTick()
+  input.value?.focus({ preventScroll: true })
+  input.value?.scrollIntoView({ block: 'center', behavior: 'smooth' })
 }
 
 function submitOnEnter(event) {
@@ -186,4 +204,24 @@ async function reset() {
   .message { max-width: 95%; }
   .chat-welcome { margin-block: 10px; }
 }
+.mobile-insights { border-radius: 12px; box-shadow: none; }
+.mobile-insights .chat-header { padding: 14px; gap: 10px; }
+.mobile-insights .chat-header h2 { font-size: 16px; margin: 0; }
+.mobile-insights .chat-header p { margin-top: 4px; line-height: 1.5; }
+.mobile-insights .thread { padding: 16px 14px; min-height: 180px; max-height: clamp(180px, calc(100dvh - 510px), 440px); overscroll-behavior: contain; }
+.mobile-insights .chat-welcome { margin: 0; text-align: start; }
+.mobile-insights .chat-welcome h3 { font-size: 16px; }
+.mobile-insights .examples { display: grid; gap: 8px; margin-top: 14px; }
+.mobile-insights .chip { border-radius: 9px; min-height: 44px; width: 100%; padding: 10px 12px; white-space: normal; text-align: start; font-size: 13px; line-height: 1.5; background: var(--panel); }
+.mobile-insights .composer { padding: 14px; }
+.mobile-insights .compose-row { gap: 8px; }
+.mobile-insights textarea { font: inherit; font-size: 16px; min-height: 80px; max-height: 180px; }
+.mobile-insights .lbtn { min-height: 44px; font-size: 13px; }
+.mobile-insights .primary { background: #087f77; border-color: #087f77; color: white; }
+.mobile-insights .message { max-width: 100%; }
+.mobile-insights .user { background: #087f77; color: white; }
+.mobile-insights .message-text { font-size: 15px; line-height: 1.6; }
+.mobile-insights .evidence summary { color: var(--mobile-teal); }
+.mobile-insights .result-grid { grid-template-columns: minmax(0, 1fr) minmax(0, auto); }
+.mobile-insights .result-grid dd { overflow-wrap: anywhere; }
 </style>

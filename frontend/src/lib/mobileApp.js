@@ -18,6 +18,15 @@ export function deviceEnvironment(nav = navigator, win = window) {
 	}
 }
 
+export function requiresIphoneHomeScreen(environment = deviceEnvironment()) {
+	return Boolean(environment.ios && !environment.standalone && !environment.native)
+}
+
+export function isIphoneSafari(nav = navigator) {
+	const agent = nav.userAgent || ''
+	return /Safari\//.test(agent) && !/CriOS|FxiOS|EdgiOS|OPiOS|FBAN|FBAV|Instagram|GSA\//.test(agent)
+}
+
 export function initializeInstall() {
 	if (initialized) return
 	initialized = true

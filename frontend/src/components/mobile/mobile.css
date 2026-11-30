@@ -354,7 +354,7 @@
 }
 .m-bottom-nav {
 	display: flex;
-	gap: 5px;
+	gap: 3px;
 	position: fixed;
 	bottom: 0;
 	left: 50%;
@@ -363,7 +363,7 @@
 	max-width: 520px;
 	background: var(--panel);
 	border-top: 1px solid var(--border);
-	padding: 8px 12px calc(10px + env(safe-area-inset-bottom));
+	padding: 8px 6px calc(10px + env(safe-area-inset-bottom));
 	z-index: 30;
 }
 .m-bottom-nav button {
@@ -387,6 +387,16 @@
 	color: var(--mobile-teal);
 	font-weight: 750;
 }
+.m-ai-intro { color: var(--muted); font-size: 14px; margin: 0 0 12px; }
+.m-ai-connected { display: flex; align-items: center; gap: 6px; color: var(--mobile-teal); font-size: 12px; margin-bottom: 14px; }
+.m-ai-connected svg { flex-shrink: 0; }
+.m-ai-footnote { font-size: 12px; color: var(--muted); line-height: 1.6; margin-top: 14px; }
+.m-ai-setup { border: 1px solid var(--border); border-radius: 12px; padding: 20px 16px; background: var(--mobile-soft); }
+.m-ai-setup > svg { color: var(--mobile-teal); margin-bottom: 10px; }
+.m-ai-setup h2 { margin-bottom: 6px; }
+.m-ai-setup p { color: var(--ink-2); font-size: 14px; margin-bottom: 16px; }
+.m-ai-sample-preview { padding: 0; margin: 0; list-style: none; display: grid; gap: 8px; }
+.m-ai-sample-preview li { border: 1px solid var(--border); padding: 11px 12px; border-radius: 9px; font-size: 13px; }
 .m-feature-panel {
 	background: var(--mobile-soft);
 	border-radius: 12px;
@@ -893,6 +903,28 @@
 .m-install-instructions ol {
 	list-style: decimal;
 }
+.m-iphone-install { padding-bottom: calc(28px + env(safe-area-inset-bottom)); }
+.m-iphone-install .m-section { padding-top: 8px; }
+.m-iphone-install-icon { margin: 8px 0 18px; }
+.m-iphone-install-icon img { border-radius: 17px; }
+.m-iphone-install .m-intro { font-size: 14px; line-height: 1.6; margin-bottom: 18px; }
+.m-iphone-browser-note { display: flex; align-items: flex-start; gap: 10px; padding: 12px; border-radius: 9px; background: var(--mobile-soft); color: var(--ink-2); font-size: 13px; line-height: 1.6; }
+.m-iphone-browser-note svg { flex-shrink: 0; margin-top: 3px; }
+.m-iphone-install-steps { list-style: none; padding: 0; margin: 16px 0 20px; }
+.m-iphone-install-steps li { display: flex; align-items: flex-start; gap: 12px; padding: 15px 0; border-bottom: 1px solid var(--border); }
+.m-iphone-install-steps li > div { flex: 1; min-width: 0; }
+.m-iphone-step-number { display: inline-grid; place-items: center; flex-shrink: 0; width: 29px; height: 29px; border-radius: 50%; background: var(--mobile-soft); color: var(--mobile-teal); font-size: 13px; font-weight: 750; }
+.m-iphone-install-steps strong { font-size: 15px; line-height: 1.5; font-weight: 750; }
+.m-iphone-install-steps p { margin: 4px 0 0; font-size: 12px; line-height: 1.6; color: var(--ink-2); }
+.m-iphone-install-steps li > svg { flex-shrink: 0; margin-top: 4px; color: var(--mobile-teal); }
+.m-iphone-launch-note { display: flex; align-items: flex-start; gap: 12px; padding: 16px; border-radius: 10px; background: var(--mobile-soft); }
+.m-iphone-launch-note > svg { flex-shrink: 0; color: var(--mobile-teal); margin-top: 3px; }
+.m-iphone-launch-note h2 { font-size: 16px; }
+.m-iphone-launch-note p { font-size: 12px; line-height: 1.6; color: var(--ink-2); margin: 5px 0 0; }
+.m-iphone-link-label { display: block; margin: 22px 0 7px; font-size: 12px; font-weight: 700; color: var(--ink-2); }
+.mobile-app .m-iphone-app-link { font-size: 16px; margin-bottom: 10px; min-height: 44px; }
+.m-iphone-mode-check { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.m-iphone-install-limit { border-top: 1px solid var(--border); padding-top: 14px; margin: 16px 0 0; font-size: 11px; line-height: 1.65; color: var(--muted); }
 .mobile-app .m-report-widget .xbtn {
 	min-width: 40px;
 	min-height: 40px;

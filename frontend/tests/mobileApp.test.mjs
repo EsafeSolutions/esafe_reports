@@ -4,6 +4,8 @@ import {
   deviceEnvironment,
   applicationServerKey,
   numericValue,
+  requiresIphoneHomeScreen,
+  isIphoneSafari,
 } from '../src/lib/mobileApp.js'
 import { mobileApi } from '../src/lib/mobileApi.js'
 
@@ -56,6 +58,23 @@ test('missing or failed metrics never appear as zero sales', () => {
     assert.equal(numericValue(result), null)
   assert.equal(numericValue({ result_type: 'number', value: 0 }), 0)
   assert.equal(numericValue({ result_type: 'number', value: -50 }), -50)
+})
+
+test('iPhone browser requires Home Screen mode while installed and native apps are allowed', () => {
+  assert.equal(requiresIphoneHomeScreen({ ios: true, standalone: false, native: false }), true)
+  assert.equal(requiresIphoneHomeScreen({ ios: true, standalone: true, native: false }), false)
+  assert.equal(requiresIphoneHomeScreen({ ios: true, standalone: false, native: true }), false)
+  assert.equal(requiresIphoneHomeScreen({ ios: false, standalone: false, native: false }), false)
+  const win = { matchMedia: () => ({ matches: false }), isSecureContext: true }
+  const ipad = deviceEnvironment({ userAgent: 'Macintosh Safari/605.1.15', platform: 'MacIntel', maxTouchPoints: 5 }, win)
+  assert.equal(requiresIphoneHomeScreen(ipad), true)
+  assert.equal(requiresIphoneHomeScreen(deviceEnvironment({ userAgent: 'iPhone Safari/604.1', standalone: true }, win)), false)
+})
+
+test('iOS Chrome and in-app browsers receive Safari-opening guidance', () => {
+  assert.equal(isIphoneSafari({ userAgent: 'iPhone Version/26.0 Mobile/15E148 Safari/604.1' }), true)
+  assert.equal(isIphoneSafari({ userAgent: 'iPhone CriOS/140.0 Mobile/15E148 Safari/604.1' }), false)
+  assert.equal(isIphoneSafari({ userAgent: 'iPhone Instagram Mobile/15E148 Safari/604.1' }), false)
 })
 
 test('VAPID public keys use URL-safe base64 decoding', () => {

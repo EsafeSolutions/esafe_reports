@@ -17,5 +17,9 @@ Esafe-BLABS-Mobile-Source.zip: native source and build scripts (optional native 
 Esafe-BLABS-Sales-Hotfix.zip: server fix for 'Field parent not found on POS Invoice Item'.
 See esafe_reports/docs/SALES-PARENT-HOTFIX.md inside the hotfix ZIP. No APK reinstall is needed.
 
+LIVE SALES: use the complete Server-Update ZIP for Yesterday, POS + ERP invoice
+sales before shift close, Cash/Card/Bank/Other, payment methods and shift totals.
+See esafe_reports/docs/LIVE-SALES-UPDATE.md. The smaller hotfix has no new interface.
+
 Deployment and permissions: esafe_reports/native/README.md inside either ZIP.
 No site backup, credentials, private signing keys or real business data are included.
