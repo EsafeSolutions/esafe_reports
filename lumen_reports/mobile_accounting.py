@@ -5,6 +5,7 @@ from decimal import Decimal
 import frappe
 from frappe import _
 
+from lumen_reports import query_engine
 from lumen_reports.mobile_catalog import _access, _range, _read, _text
 
 MAX_SCOPE = 20000
@@ -30,6 +31,13 @@ def _decimal(value):
 	return Decimal(str(value or 0))
 
 
+def _sum_select(field, alias):
+	"""Fixed accounting columns in the SELECT format accepted by this Frappe."""
+	if query_engine._dict_selects():
+		return {"SUM": field, "as": alias}
+	return f"sum({field}) as {alias}"
+
+
 def _ledger(company, accounts, to_date, finance_book, from_date=None):
 	"""Group on the server without bypassing GL Entry row or field permissions."""
 	_read("GL Entry", ["account", "company", "posting_date", "debit", "credit", "is_cancelled", "finance_book", "voucher_type", "is_opening"])
@@ -43,7 +51,7 @@ def _ledger(company, accounts, to_date, finance_book, from_date=None):
 		if from_date:
 			filters += [["posting_date", ">=", from_date], ["is_opening", "=", "No"], ["voucher_type", "!=", "Period Closing Voucher"]]
 		rows = frappe.get_list(
-			"GL Entry", fields=["account", "sum(debit) as debit", "sum(credit) as credit"],
+			"GL Entry", fields=["account", _sum_select("debit", "debit"), _sum_select("credit", "credit")],
 			filters=filters,
 			or_filters=[["finance_book", "is", "not set"], ["finance_book", "=", finance_book or ""]],
 			group_by="account", order_by="account asc", limit_page_length=501,
@@ -92,7 +100,7 @@ def _inventory(company):
 	_read("Bin", ["warehouse", "item_code", "stock_value"])
 	if not warehouses or not items:
 		return {"value": 0}
-	rows = frappe.get_list("Bin", fields=["sum(stock_value) as value"], filters={
+	rows = frappe.get_list("Bin", fields=[_sum_select("stock_value", "value")], filters={
 		"warehouse": ["in", [row["name"] for row in warehouses]],
 		"item_code": ["in", [row["name"] for row in items]],
 	}, limit_page_length=1)

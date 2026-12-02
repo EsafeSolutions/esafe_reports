@@ -1,5 +1,7 @@
 """Accounting arithmetic, complete scopes, and read permissions without a live site."""
 import importlib.util
+import re
+import sqlite3
 import sys
 import unittest
 from pathlib import Path
@@ -10,6 +12,7 @@ from unittest.mock import Mock, patch
 class AccountingTests(unittest.TestCase):
     def setUp(self):
         f = self.frappe = ModuleType("frappe")
+        f.__version__ = "16.0.0"
         f._ = lambda s: s
         f.whitelist = lambda **kw: lambda fn: fn
         f.PermissionError = PermissionError
@@ -24,7 +27,6 @@ class AccountingTests(unittest.TestCase):
         self.allowed = {"name", "default_currency", "default_finance_book", "company", "is_group", "root_type", "account_type", "account", "posting_date", "debit", "credit", "is_cancelled", "finance_book", "voucher_type", "is_opening", "warehouse", "item_code", "stock_value"}
         model.get_permitted_fields = Mock(side_effect=lambda *a, **kw: list(self.allowed))
         package = ModuleType("lumen_reports")
-        package.query_engine = SimpleNamespace()
         integrations = ModuleType("lumen_reports.integrations")
         integrations.lumenpos = SimpleNamespace()
         patched = patch.dict(sys.modules, {"frappe": f, "frappe.model": model, "lumen_reports": package, "lumen_reports.integrations": integrations})
@@ -37,6 +39,7 @@ class AccountingTests(unittest.TestCase):
             sys.modules[name] = module
             spec.loader.exec_module(module)
             return module
+        package.query_engine = load("lumen_reports.query_engine", "query_engine.py")
         load("lumen_reports.mobile_catalog", "mobile_catalog.py")
         self.api = load("accounting_under_test", "mobile_accounting.py")
         self.company = {"name": "Esafe", "default_currency": "LKR", "default_finance_book": "Standard"}
@@ -98,7 +101,7 @@ class AccountingTests(unittest.TestCase):
         queries = self.frappe.get_list.call_args_list
         self.assertEqual(queries[0].kwargs["filters"]["company"], "Esafe")
         self.assertEqual(queries[-1].kwargs["filters"], {"warehouse": ["in", ["Allowed warehouse"]], "item_code": ["in", ["TEA"]]})
-        self.assertEqual(queries[-1].kwargs["fields"], ["sum(stock_value) as value"])
+        self.assertEqual(queries[-1].kwargs["fields"], [{"SUM": "stock_value", "as": "value"}])
 
     def test_restricted_valuation_field_is_never_read(self):
         self.allowed.remove("stock_value")
@@ -128,6 +131,104 @@ class AccountingTests(unittest.TestCase):
         self.assertEqual(len(queries), 2)
         self.assertEqual(len(queries[0].kwargs["filters"][2][2]), 500)
         self.assertEqual(queries[1].kwargs["filters"][2][2], ["Account 500"])
+
+    def test_summary_executes_on_old_and_new_select_grammars_with_scope_and_row_permissions(self):
+        """Reject the screenshot's SQL strings on v16, then execute real sums in SQLite.
+
+        The adapter substitutes Frappe's get_list boundary, including SELECT grammar
+        and a row-visibility condition. All accounting code and arithmetic are real.
+        """
+        connection = sqlite3.connect(":memory:")
+        connection.row_factory = sqlite3.Row
+        self.addCleanup(connection.close)
+        connection.executescript('''
+            CREATE TABLE Company (name TEXT, default_currency TEXT, default_finance_book TEXT, visible INT DEFAULT 1);
+            INSERT INTO Company (name, default_currency, default_finance_book) VALUES ('Esafe', 'LKR', 'Standard');
+            CREATE TABLE Account (name TEXT, company TEXT DEFAULT 'Esafe', is_group INT DEFAULT 0, root_type TEXT, account_type TEXT, visible INT DEFAULT 1);
+            INSERT INTO Account (name, root_type, account_type) VALUES
+                ('Sales', 'Income', 'Income Account'), ('Cost', 'Expense', 'Cost of Goods Sold'), ('Rent', 'Expense', 'Expense Account'),
+                ('Cash', 'Asset', 'Cash'), ('Bank', 'Asset', 'Bank'), ('Debtors', 'Asset', 'Receivable'), ('Creditors', 'Liability', 'Payable');
+            CREATE TABLE "GL Entry" (name TEXT, account TEXT, debit NUMERIC DEFAULT 0, credit NUMERIC DEFAULT 0,
+                company TEXT DEFAULT 'Esafe', posting_date TEXT DEFAULT '2026-11-15', is_cancelled INT DEFAULT 0,
+                finance_book TEXT DEFAULT 'Standard', is_opening TEXT DEFAULT 'No', voucher_type TEXT DEFAULT 'Journal Entry', visible INT DEFAULT 1);
+            INSERT INTO "GL Entry" (account, debit, credit, finance_book) VALUES
+                ('Sales', 100, 1100, 'Standard'), ('Cost', 650, 50, NULL), ('Rent', 150, 0, ''),
+                ('Cash', 500, 100, 'Standard'), ('Bank', 0, 50, 'Standard'), ('Debtors', 200, 80, 'Standard'), ('Creditors', 25, 225, 'Standard');
+            INSERT INTO "GL Entry" (account, credit, visible) VALUES ('Sales', 50000, 0), ('Cash', 50000, 0);
+            INSERT INTO "GL Entry" (account, credit, company) VALUES ('Sales', 10000, 'Other');
+            INSERT INTO "GL Entry" (account, credit, is_cancelled) VALUES ('Sales', 10000, 1);
+            INSERT INTO "GL Entry" (account, credit, finance_book) VALUES ('Sales', 10000, 'Other');
+            INSERT INTO "GL Entry" (account, credit, posting_date) VALUES ('Sales', 10000, '2026-10-01'), ('Sales', 10000, '2026-12-01');
+            INSERT INTO "GL Entry" (account, credit, is_opening) VALUES ('Sales', 10000, 'Yes');
+            INSERT INTO "GL Entry" (account, credit, voucher_type) VALUES ('Sales', 10000, 'Period Closing Voucher');
+            CREATE TABLE Warehouse (name TEXT, company TEXT, is_group INT DEFAULT 0, visible INT DEFAULT 1);
+            INSERT INTO Warehouse (name, company) VALUES ('Allowed warehouse', 'Esafe'), ('Other warehouse', 'Other');
+            CREATE TABLE Item (name TEXT, visible INT DEFAULT 1);
+            INSERT INTO Item VALUES ('TEA', 1), ('HIDDEN', 0);
+            CREATE TABLE Bin (warehouse TEXT, item_code TEXT, stock_value NUMERIC, visible INT DEFAULT 1);
+            INSERT INTO Bin VALUES ('Allowed warehouse', 'TEA', 1250.75, 1), ('Other warehouse', 'TEA', 10000, 1),
+                ('Allowed warehouse', 'HIDDEN', 10000, 1), ('Allowed warehouse', 'TEA', 50000, 0);
+        ''')
+
+        def get_list(doctype, fields, filters, **options):
+            self.assertFalse(options.get("ignore_permissions"))
+            selects = []
+            for field in fields:
+                if isinstance(field, dict):
+                    if int(self.frappe.__version__.split('.')[0]) < 16:
+                        raise ValueError('This Frappe requires string aggregate SELECTs')
+                    self.assertEqual(set(field), {'SUM', 'as'})
+                    selects.append(f'SUM("{field["SUM"]}") AS "{field["as"]}"')
+                elif match := re.fullmatch(r'sum\(([a-z_]+)\) as ([a-z_]+)', field):
+                    if int(self.frappe.__version__.split('.')[0]) >= 16:
+                        raise ValueError('SQL functions are not allowed as strings in SELECT')
+                    selects.append(f'SUM("{match[1]}") AS "{match[2]}"')
+                else:
+                    self.assertRegex(field, r'^[a-z_]+$')
+                    selects.append(f'"{field}"')
+            parameters = []
+
+            def condition(entry):
+                field, operator, value = entry
+                column = f'"{field}"'
+                if operator == 'is' and value == 'not set':
+                    return f'({column} IS NULL OR {column} = \'\')'
+                if operator == 'in':
+                    parameters.extend(value)
+                    return f'{column} IN ({",".join("?" for _ in value)})'
+                self.assertIn(operator, {'=', '!=', '>=', '<='})
+                parameters.append(value)
+                return f'{column} {operator} ?'
+
+            if isinstance(filters, dict):
+                filters = [[field, *(value if isinstance(value, list) else ['=', value])] for field, value in filters.items()]
+            clauses = ['visible = 1', *[condition(entry) for entry in filters]]
+            if options.get('or_filters'):
+                clauses.append('(' + ' OR '.join(condition(entry) for entry in options['or_filters']) + ')')
+            sql = f'SELECT {", ".join(selects)} FROM "{doctype}" WHERE ' + ' AND '.join(clauses)
+            if options.get('group_by'):
+                sql += f' GROUP BY "{options["group_by"]}"'
+            if options.get('order_by'):
+                sql += ' ORDER BY ' + options['order_by']
+            sql += ' LIMIT ?'
+            parameters.append(options.get('limit_page_length', 20))
+            return [dict(row) for row in connection.execute(sql, parameters)]
+
+        self.frappe.get_list.side_effect = get_list
+        for version in ['14.0.0', '15.0.0', '16.0.0', '16.1.0-dev']:
+            with self.subTest(version=version):
+                self.frappe.__version__ = version
+                result = self.summary()
+                self.assertEqual(result['errors'], {})
+                self.assertEqual(result['profit_loss'], {'revenue': 1000, 'cost_of_goods_sold': 600, 'gross_profit': 400, 'expenses': 150, 'net_profit': 250, 'net_margin': 25})
+                self.assertEqual(result['balances'], {'cash_and_bank': 350, 'receivables': 120, 'payables': 200})
+                self.assertEqual(result['inventory'], {'value': 1250.75})
+
+    def test_restricted_ledger_amounts_fail_before_any_query(self):
+        self.allowed.remove('credit')
+        with self.assertRaises(PermissionError):
+            self.api._ledger('Esafe', ['Sales'], '2026-11-29', 'Standard')
+        self.frappe.get_list.assert_not_called()
 
 
 if __name__ == "__main__":
