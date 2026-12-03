@@ -17,10 +17,11 @@ SOURCES = ("POS Invoice", "Sales Invoice")
 PAYMENT_FIELDS = ["mode_of_payment", "type", "base_amount"]
 
 
-def invoice_scope(from_date, to_date, pos_profile="", *, totals=False):
+def invoice_scope(from_date, to_date, pos_profile="", *, totals=False, company=""):
 	_access()
 	_range(from_date, to_date)
 	pos_profile = _text(pos_profile)
+	company = _text(company)
 	status = lumenpos.get_status()
 	if not status["can_view"] or status["reason"]:
 		frappe.throw(_("You do not have permission to view sales."), frappe.PermissionError)
@@ -31,6 +32,8 @@ def invoice_scope(from_date, to_date, pos_profile="", *, totals=False):
 		meta = frappe.get_meta(doctype)
 		fields = ["name", "company"]
 		filters = [["docstatus", "=", 1], ["posting_date", "between", [from_date, to_date]]]
+		if company:
+			filters.append(["company", "=", company])
 		if pos_profile:
 			filters.append(["pos_profile", "=", pos_profile])
 		if doctype == "Sales Invoice":
@@ -62,6 +65,8 @@ def invoice_scope(from_date, to_date, pos_profile="", *, totals=False):
 		frappe.throw(_("You do not have permission to view invoice sales."), frappe.PermissionError)
 	currency = frappe.db.get_single_value("Global Defaults", "default_currency") or ""
 	companies = sorted({row["company"] for rows in scopes.values() for row in rows if row.get("company")})
+	if company and company not in companies:
+		companies.append(company)
 	if companies:
 		_read("Company", ["name", "default_currency"])
 		visible = frappe.get_list("Company", fields=["name", "default_currency"], filters={"name": ["in", companies]}, limit_page_length=MAX_SCOPE * len(SOURCES) + 1)
@@ -110,8 +115,8 @@ def _shift(invoice, doctype):
 
 
 @frappe.whitelist(methods=["GET"])
-def get_summary(from_date, to_date, pos_profile=""):
-	scopes, currency, partial, messages = invoice_scope(from_date, to_date, pos_profile, totals=True)
+def get_summary(from_date, to_date, pos_profile="", company=""):
+	scopes, currency, partial, messages = invoice_scope(from_date, to_date, pos_profile, totals=True, company=company)
 	payments, shifts = {}, {}
 	result = {"currency": currency, "partial": partial, "messages": messages, "net_sales": 0,
 		"total_sales": 0, "returns": 0, "invoices": 0, "return_count": 0, "sources": [], "payments_available": True}

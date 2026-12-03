@@ -4,6 +4,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
 const routes = [
+  { path: '/day-summary', name: 'DaySummary', component: () => import('@/components/DaySummary.vue') },
   {
     path: '/mobile',
     name: 'MobilePOS',

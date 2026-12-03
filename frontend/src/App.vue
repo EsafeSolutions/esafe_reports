@@ -11,6 +11,7 @@
             <span dir="ltr">Esafe BLABS</span>
           </router-link>
           <span class="sp" style="flex: 1"></span>
+          <router-link to="/day-summary" class="theme-btn" style="text-decoration: none">Day summary</router-link>
           <router-link to="/mobile" class="theme-btn" style="text-decoration: none">{{ t('Mobile app') }}</router-link>
           <router-link to="/pos" class="theme-btn" style="text-decoration: none">{{ t('POS connection') }}</router-link>
           <router-link :to="{ name: 'AskAI', query: { mode: 'chat' } }" class="theme-btn" style="text-decoration: none; border-color: transparent; background: color-mix(in srgb, var(--blue) 10%, transparent); color: var(--blue)">

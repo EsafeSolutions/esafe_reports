@@ -20,6 +20,7 @@
 			}}
 		</div>
 		<main class="m-main">
+			<DaySummary v-if="tab === 'summary'" :online="online" />
 			<MobileAccounting v-if="tab === 'accounting'" :online="online" @navigate="pick" />
 			<section
 				v-if="['overview', 'reports', 'sales'].includes(tab)"
@@ -211,6 +212,7 @@ import MobileSettings from '@/components/mobile/MobileSettings.vue'
 import MobileCatalog from '@/components/mobile/MobileCatalog.vue'
 import MobileCategorySales from '@/components/mobile/MobileCategorySales.vue'
 import MobileSalesSummary from '@/components/mobile/MobileSalesSummary.vue'
+import DaySummary from '@/components/DaySummary.vue'
 import MobileAccounting from '@/components/mobile/MobileAccounting.vue'
 import { mobileApi } from '@/lib/mobileApi'
 import { numericValue, pushWorker } from '@/lib/mobileApp'
@@ -233,7 +235,8 @@ const MobileAskAI = defineAsyncComponent(() => import('@/components/mobile/Mobil
 const route = useRoute(),
 	router = useRouter()
 const tabs = [
-	{ key: 'accounting', label: 'Home', icon: 'home' },
+	{ key: 'summary', label: 'Day summary', icon: 'home' },
+	{ key: 'accounting', label: 'Accounts', icon: 'accounting' },
 	{ key: 'products', label: 'Products', icon: 'box' },
 	{ key: 'sales', label: 'Sales', icon: 'chart' },
 	{ key: 'inventory', label: 'Inventory', icon: 'inventory' },
@@ -241,7 +244,7 @@ const tabs = [
 	{ key: 'settings', label: 'Settings', icon: 'settings' },
 ]
 const tab = computed(() =>
-	[...tabs.map(item => item.key), 'overview', 'reports', 'alerts'].includes(route.query.tab) ? route.query.tab : 'accounting',
+	[...tabs.map(item => item.key), 'overview', 'reports', 'alerts'].includes(route.query.tab) ? route.query.tab : 'summary',
 )
 const returnsView = computed(() => tab.value === 'reports' && route.query.view === 'returns')
 const period = ref('today'),
@@ -313,7 +316,7 @@ let socket,
 const subscribed = new Set()
 const salesDoctypes = new Set(['POS Invoice', 'Sales Invoice', 'POS Register Session', 'POS Opening Entry'])
 function pick(next) {
-	router.replace({ name: 'MobilePOS', query: next === 'accounting' ? {} : { tab: next } })
+	router.replace({ name: 'MobilePOS', query: next === 'summary' ? {} : { tab: next } })
 	window.scrollTo({ top: 0, behavior: 'instant' })
 }
 function pickReport(view) {
