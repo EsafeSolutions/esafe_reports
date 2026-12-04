@@ -1,7 +1,7 @@
 {
   "name": "lumen_reports",
   "private": true,
-  "version": "1.4.0",
+  "version": "0.80.0",
   "description": "Esafe BLABS — live sales dashboards connected to ESAFE POS",
   "scripts": {
     "android:prepare": "powershell -File scripts/prepare-android.ps1",
